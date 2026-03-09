@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Maliban Photobooth</title>
+  <script src="./sup/angular.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <!-- html2canvas removed: composition done via Canvas API in app.js -->
+  <style>
+    :root {
+      --red:       #CC0000;
+      --dark-red:  #8B0000;
+      --gold:      #D4AF37;
+      --lt-gold:   #FFE066;
+      --cream:     #FFF8E7;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0; padding: 0;
+      min-height: 100vh;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(160deg, #6B0000 0%, #CC0000 45%, #8B0000 100%);
+      overflow-x: hidden;
+      overscroll-behavior: none;
+    }
+
+    /* ─── KEYFRAMES ─────────────────────────────────────────── */
+    @keyframes slideUp   { from{transform:translateY(60px);opacity:0} to{transform:translateY(0);opacity:1} }
+    @keyframes fadeIn    { from{opacity:0} to{opacity:1} }
+    @keyframes float     { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+    @keyframes spinRing  { to{transform:rotate(360deg)} }
+    @keyframes goldPulse { 0%,100%{box-shadow:0 0 0 0 rgba(212,175,55,.5)} 70%{box-shadow:0 0 0 14px rgba(212,175,55,0)} }
+    @keyframes counterPop{
+      0%  {transform:scale(1.4);opacity:0}
+      30% {transform:scale(1);opacity:1}
+      80% {transform:scale(1);opacity:1}
+      100%{transform:scale(0.6);opacity:0}
+    }
+    @keyframes shimmer {
+      0%  {background-position:-400px 0}
+      100%{background-position:400px 0}
+    }
+    @keyframes blobFloat {
+      0%,100%{transform:translate(0,0) scale(1)}
+      33%{transform:translate(15px,-20px) scale(1.05)}
+      66%{transform:translate(-10px,10px) scale(0.95)}
+    }
+    @keyframes checkPop {
+      0%  {transform:scale(0) rotate(-20deg);opacity:0}
+      60% {transform:scale(1.2) rotate(5deg);opacity:1}
+      100%{transform:scale(1) rotate(0deg);opacity:1}
+    }
+    @keyframes rippleOut {
+      0%  {transform:scale(0.8);opacity:0.8}
+      100%{transform:scale(2.2);opacity:0}
+    }
+
+    /* ─── BACKGROUND BLOBS ──────────────────────────────────── */
+    .blob {
+      position:fixed;border-radius:50%;
+      background:rgba(212,175,55,0.06);
+      pointer-events:none;z-index:0;
+      animation:blobFloat 8s ease-in-out infinite;
+    }
+    .blob1{width:320px;height:320px;top:-80px;right:-80px;animation-delay:0s}
+    .blob2{width:220px;height:220px;bottom:60px;left:-60px;animation-delay:3s}
+    .blob3{width:160px;height:160px;bottom:200px;right:20px;animation-delay:5s}
+
+    /* ─── PAGE WRAPPER ──────────────────────────────────────── */
+    .pg {
+      position:relative;z-index:1;
+      min-height:100vh;
+      display:flex;flex-direction:column;align-items:center;
+      padding:32px 22px 48px;
+      animation:slideUp 0.45s cubic-bezier(.25,.46,.45,.94) both;
+    }
+
+    /* ─── LOGO ──────────────────────────────────────────────── */
+    .logo-float { /* no animation on brand logo */ }
+
+    /* ─── DIVIDER LINE ──────────────────────────────────────── */
+    .gold-line {
+      width:80px;height:2px;
+      background:linear-gradient(90deg,transparent,var(--gold),transparent);
+      margin:14px auto;
+    }
+
+    /* ─── GOLD BUTTON ───────────────────────────────────────── */
+    .btn-gold {
+      display:inline-flex;align-items:center;justify-content:center;gap:8px;
+      background:linear-gradient(135deg,#B8860B,var(--gold),var(--lt-gold),var(--gold),#B8860B);
+      background-size:300% 100%;
+      color:#6B0000;
+      font-weight:800;font-size:1rem;letter-spacing:2.5px;
+      padding:16px 48px;border-radius:60px;border:none;cursor:pointer;
+      text-transform:uppercase;
+      transition:background-position .4s,transform .15s,box-shadow .3s;
+      box-shadow:0 4px 20px rgba(212,175,55,.45);
+      position:relative;overflow:hidden;
+      -webkit-font-smoothing:antialiased;
+    }
+    .btn-gold:hover  { background-position:100% 0; box-shadow:0 6px 28px rgba(212,175,55,.65); }
+    .btn-gold:active { transform:scale(0.95); }
+    .btn-gold::before {
+      content:'';position:absolute;inset:0;border-radius:60px;
+      background:radial-gradient(circle at 30% 50%,rgba(255,255,255,.25),transparent 60%);
+      pointer-events:none;
+    }
+
+    /* ─── CARD ──────────────────────────────────────────────── */
+    .card {
+      background:rgba(255,255,255,.09);
+      backdrop-filter:blur(12px);
+      -webkit-backdrop-filter:blur(12px);
+      border:1.5px solid rgba(212,175,55,.28);
+      border-radius:22px;
+      padding:26px 22px;
+      width:100%;max-width:380px;
+    }
+
+    /* ─── INPUTS ────────────────────────────────────────────── */
+    .lbl {
+      display:block;
+      color:var(--gold);font-size:.75rem;font-weight:700;
+      letter-spacing:1.8px;text-transform:uppercase;
+      margin-bottom:8px;
+    }
+    .inp {
+      width:100%;
+      background:rgba(255,255,255,.08);
+      border:2px solid rgba(212,175,55,.35);
+      border-radius:12px;
+      color:#fff;
+      font-size:1.05rem; /* ≥16px prevents iOS zoom */
+      padding:14px 18px;
+      outline:none;text-align:center;
+      transition:border-color .25s,background .25s,box-shadow .25s;
+      -webkit-appearance:none;
+    }
+    .inp::placeholder { color:rgba(255,255,255,.38); }
+    .inp:focus {
+      border-color:var(--gold);
+      background:rgba(255,255,255,.14);
+      box-shadow:0 0 0 3px rgba(212,175,55,.18);
+    }
+
+    /* ─── ERROR TEXT ────────────────────────────────────────── */
+    .err { color:#FF7B7B;font-size:.82rem;text-align:center;margin-top:10px;animation:fadeIn .3s; }
+
+    /* ─── FRAME CARDS ───────────────────────────────────────── */
+    .frame-wrap {
+      border:3px solid rgba(255,255,255,.12);
+      border-radius:16px;overflow:hidden;cursor:pointer;
+      transition:border-color .25s,box-shadow .25s,transform .2s;
+    }
+    .frame-wrap:active      { transform:scale(0.95); }
+    .frame-wrap.sel {
+      border-color:var(--gold);
+      box-shadow:0 0 24px rgba(212,175,55,.55);
+      animation:goldPulse 2s infinite;
+    }
+    .frame-lbl { color:rgba(255,255,255,.7);font-size:.78rem;text-align:center;padding:6px 0; }
+    .frame-wrap.sel .frame-lbl { color:var(--gold);font-weight:700; }
+
+    /* ─── COUNTER ───────────────────────────────────────────── */
+    .counter-num {
+      font-size:min(40vw,160px);font-weight:900;
+      color:var(--gold);
+      text-shadow:0 0 40px rgba(212,175,55,.7),0 0 80px rgba(212,175,55,.35);
+      animation:counterPop 1s ease forwards;
+      line-height:1;
+    }
+    .ripple-ring {
+      position:absolute;
+      width:200px;height:200px;
+      border:4px solid rgba(212,175,55,.45);
+      border-radius:50%;
+      animation:rippleOut 1s ease-out forwards;
+    }
+
+    /* ─── VIDEO ─────────────────────────────────────────────── */
+    #video {
+      width:100%;max-width:340px;
+      border-radius:20px;
+      border:3px solid rgba(212,175,55,.5);
+      box-shadow:0 8px 32px rgba(0,0,0,.5);
+      display:block;
+    }
+
+    /* ─── FINAL PHOTO ───────────────────────────────────────── */
+
+    /* ─── LOADING OVERLAY ───────────────────────────────────── */
+    .overlay {
+      position:fixed;inset:0;z-index:9999;
+      background:linear-gradient(160deg,#5a0000,#990000 60%,#6B0000);
+      display:flex;flex-direction:column;
+      align-items:center;justify-content:center;
+      animation:fadeIn .35s ease;
+    }
+    .spinner-ring {
+      width:64px;height:64px;
+      border:5px solid rgba(212,175,55,.2);
+      border-top-color:var(--gold);
+      border-radius:50%;
+      animation:spinRing 0.9s linear infinite;
+    }
+    .loading-dots span {
+      display:inline-block;
+      width:8px;height:8px;border-radius:50%;
+      background:var(--gold);margin:0 4px;
+      animation:float 1.2s ease-in-out infinite;
+    }
+    .loading-dots span:nth-child(2){animation-delay:.2s}
+    .loading-dots span:nth-child(3){animation-delay:.4s}
+
+    /* ─── THANK YOU ─────────────────────────────────────────── */
+    .checkmark {
+      width:80px;height:80px;
+      background:linear-gradient(135deg,var(--gold),var(--lt-gold));
+      border-radius:50%;display:flex;align-items:center;justify-content:center;
+      font-size:2.2rem;
+      animation:checkPop .6s cubic-bezier(.17,.89,.32,1.28) .2s both;
+      box-shadow:0 6px 28px rgba(212,175,55,.5);
+    }
+
+    /* ─── PROGRESS BAR ──────────────────────────────────────── */
+    .progress-bar-wrap {
+      width:90%;max-width:340px;
+      height:4px;border-radius:4px;
+      background:rgba(255,255,255,.12);overflow:hidden;
+      margin-top:8px;
+    }
+    .progress-bar-fill {
+      height:100%;border-radius:4px;
+      background:linear-gradient(90deg,var(--dark-red),var(--gold));
+      transition:width 1s linear;
+    }
+
+    /* ─── PAGE DOTS ─────────────────────────────────────────── */
+    .page-dots { display:flex;gap:8px;justify-content:center; }
+    .dot {
+      width:7px;height:7px;border-radius:50%;
+      background:rgba(255,255,255,.25);
+      transition:background .3s,transform .3s;
+    }
+    .dot.active { background:var(--gold);transform:scale(1.4); }
+
+    /* Prevent input label overlap on small screens */
+    @media(max-width:360px){
+      .btn-gold{padding:14px 32px;font-size:.9rem;}
+    }
+  </style>
+</head>
+<body ng-app="APSApp" ng-cloak ng-controller="HomeCtrl">
+
+  <!-- Background decorative blobs -->
+  <div class="blob blob1"></div>
+  <div class="blob blob2"></div>
+  <div class="blob blob3"></div>
+
+  <!-- ── LOADING OVERLAY ─────────────────────────────────────── -->
+  <div class="overlay" ng-if="loading">
+    <img width="100" src="./img/logo.png" style="margin-bottom:28px;opacity:.9;"/>
+    <div class="spinner-ring"></div>
+    <p style="color:var(--gold);margin-top:22px;font-size:.9rem;letter-spacing:2.5px;font-weight:600;">
+      {{loadingMsg}}
+    </p>
+    <div class="loading-dots" style="margin-top:14px;">
+      <span></span><span></span><span></span>
+    </div>
+  </div>
+
+  <!-- ── PAGE 1 · WELCOME ────────────────────────────────────── -->
+  <section ng-show="page==1 && !loading" class="pg" style="justify-content:space-between;">
+    <div></div>
+    <div style="display:flex;flex-direction:column;align-items:center;text-align:center;">
+      <img class="logo-float" width="170" src="./img/logo.png"/>
+      <div class="gold-line" style="margin-top:28px;"></div>
+      <h1 style="color:var(--gold);font-size:1.45rem;font-weight:800;letter-spacing:4px;margin:8px 0 4px;">PHOTOBOOTH</h1>
+      <p style="color:rgba(255,255,255,.5);font-size:.82rem;letter-spacing:1.5px;">Capture Your Moment</p>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:16px;margin-bottom:16px;">
+      <button ng-click="pg_up()" class="btn-gold">
+        ✦ &nbsp;Start Experience
+      </button>
+      <p style="color:rgba(255,255,255,.3);font-size:.72rem;letter-spacing:1px;">Powered by Maliban</p>
+    </div>
+  </section>
+
+  <!-- ── PAGE 2 · NAME & PHONE ──────────────────────────────── -->
+  <section ng-show="page==2 && !loading" class="pg" style="justify-content:center;gap:24px;">
+    <img width="110" src="./img/logo.png" style="margin-bottom:4px;"/>
+    <div style="text-align:center;">
+      <h2 style="color:var(--gold);font-size:1.05rem;letter-spacing:3px;font-weight:700;margin-bottom:4px;">YOUR DETAILS</h2>
+      <p style="color:rgba(255,255,255,.45);font-size:.8rem;">Please enter your information to continue</p>
+    </div>
+    <div class="page-dots">
+      <div class="dot active"></div><div class="dot"></div><div class="dot"></div>
+    </div>
+    <div class="card">
+      <div style="margin-bottom:20px;">
+        <label class="lbl">Full Name</label>
+        <input ng-model="nm" type="text" class="inp" placeholder="Enter your name" autocomplete="name"/>
+      </div>
+      <div>
+        <label class="lbl">Mobile Number</label>
+        <input ng-model="tp" type="tel" class="inp" placeholder="0712345678" maxlength="10" autocomplete="tel"/>
+      </div>
+      <p ng-show="formError" class="err">⚠ {{formError}}</p>
+    </div>
+    <button ng-click="pg_up()" class="btn-gold">Continue →</button>
+  </section>
+
+  <!-- ── PAGE 3 · FRAME SELECTION ──────────────────────────── -->
+  <section ng-show="page==3 && !loading" class="pg" style="justify-content:center;gap:22px;">
+    <img width="110" src="./img/logo.png"/>
+    <div style="text-align:center;">
+      <h2 style="color:var(--gold);font-size:1.05rem;letter-spacing:3px;font-weight:700;margin-bottom:4px;">SELECT FRAME</h2>
+      <p style="color:rgba(255,255,255,.45);font-size:.8rem;">Choose your photo frame</p>
+    </div>
+    <div class="page-dots">
+      <div class="dot"></div><div class="dot active"></div><div class="dot"></div>
+    </div>
+    <div style="display:flex;gap:18px;justify-content:center;flex-wrap:wrap;">
+      <div class="frame-wrap" ng-class="{'sel':frame==1}" ng-click="sel_frame(1)" style="width:130px;">
+        <img src="./img/frame1.jpg" style="width:130px;display:block;"/>
+        <div class="frame-lbl">Frame 1</div>
+      </div>
+      <div class="frame-wrap" ng-class="{'sel':frame==2}" ng-click="sel_frame(2)" style="width:130px;">
+        <img src="./img/frame1.jpg" style="width:130px;display:block;"/>
+        <div class="frame-lbl">Frame 2</div>
+      </div>
+    </div>
+    <p ng-show="frameError" class="err">⚠ {{frameError}}</p>
+    <button ng-click="pg_up()" class="btn-gold">Ready! →</button>
+  </section>
+
+  <!-- ── PAGE 4 · COUNTDOWN + CAMERA ───────────────────────── -->
+  <section ng-show="page==4 && !loading" class="pg" style="justify-content:center;gap:18px;">
+    <p style="color:rgba(255,255,255,.6);letter-spacing:3px;font-size:.8rem;text-transform:uppercase;">Get Ready to Smile!</p>
+    <div style="position:relative;display:flex;align-items:center;justify-content:center;width:100%;">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="canvas" width="300" height="400" style="display:none;"></canvas>
+      <!-- Countdown overlay -->
+      <div ng-show="counter > 0" style="
+        position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+        background:rgba(0,0,0,.45);border-radius:20px;
+      ">
+        <div style="position:relative;display:flex;align-items:center;justify-content:center;">
+          <div ng-if="counter == 3" class="ripple-ring"></div>
+          <div ng-if="counter == 2" class="ripple-ring"></div>
+          <div ng-if="counter == 1" class="ripple-ring"></div>
+          <!-- Separate ng-if per value forces DOM recreate each tick → animation replays -->
+          <div ng-if="counter == 3" class="counter-num">3</div>
+          <div ng-if="counter == 2" class="counter-num">2</div>
+          <div ng-if="counter == 1" class="counter-num">1</div>
+        </div>
+      </div>
+    </div>
+    <p style="color:var(--gold);font-size:.85rem;letter-spacing:2px;animation:float 1s ease-in-out infinite;">
+      📸 &nbsp;Capturing in {{counter}}...
+    </p>
+  </section>
+
+  <!-- ── PAGE 5 · PROCESSING ────────────────────────────────── -->
+  <section ng-show="page==5 && !loading" class="pg" style="justify-content:center;gap:22px;text-align:center;">
+    <img class="logo-float" width="120" src="./img/logo.png"/>
+    <div class="spinner-ring"></div>
+    <h2 style="color:var(--gold);font-size:1.05rem;letter-spacing:3px;font-weight:700;">Composing Photo...</h2>
+    <div class="loading-dots"><span></span><span></span><span></span></div>
+  </section>
+
+  <!-- ── PAGE 6 · FINAL PREVIEW ─────────────────────────────── -->
+  <section ng-show="page==6 && !loading" class="pg" style="justify-content:center;gap:20px;">
+    <img width="100" src="./img/logo.png"/>
+    <div style="text-align:center;">
+      <h2 style="color:var(--gold);font-size:1.05rem;letter-spacing:3px;font-weight:700;margin-bottom:4px;">YOUR PHOTO</h2>
+      <div class="page-dots">
+        <div class="dot"></div><div class="dot"></div><div class="dot active"></div>
+      </div>
+    </div>
+    <div style="animation:fadeIn .6s ease both;width:100%;display:flex;justify-content:center;">
+      <img ng-src="{{final_img}}" style="
+        width:100%;max-width:300px;border-radius:18px;
+        box-shadow:0 10px 40px rgba(0,0,0,.55);
+        border:3px solid rgba(212,175,55,.45);
+        display:block;
+      "/>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;max-width:320px;">
+      <button ng-click="pg_up()" class="btn-gold" style="width:100%;">
+        ✔ &nbsp;Finish &amp; Save
+      </button>
+      <p style="color:rgba(255,255,255,.35);font-size:.75rem;letter-spacing:1px;">Your photo will be saved</p>
+    </div>
+  </section>
+
+  <!-- ── PAGE 7 · THANK YOU ─────────────────────────────────── -->
+  <section ng-show="page==7 && !loading" class="pg" style="justify-content:center;gap:18px;text-align:center;">
+    <img class="logo-float" width="140" src="./img/logo.png"/>
+    <div class="checkmark">✓</div>
+    <div>
+      <h2 style="color:var(--gold);font-size:1.5rem;font-weight:800;letter-spacing:2px;margin-bottom:8px;">Thank You!</h2>
+      <p style="color:rgba(255,255,255,.8);font-size:1rem;">{{nm}}</p>
+      <p style="color:rgba(255,255,255,.5);font-size:.82rem;margin-top:6px;">Your photo has been saved successfully</p>
+    </div>
+    <div style="background:rgba(255,255,255,.07);border:1px solid rgba(212,175,55,.2);border-radius:14px;padding:14px 24px;">
+      <p style="color:rgba(255,255,255,.4);font-size:.72rem;letter-spacing:1.5px;margin-bottom:8px;">RESTARTING IN</p>
+      <div class="progress-bar-wrap" style="margin:0 auto;">
+        <div class="progress-bar-fill" ng-style="{'width': restartPct+'%'}"></div>
+      </div>
+    </div>
+  </section>
+
+  <script src="./app.js"></script>
+</body>
+</html>

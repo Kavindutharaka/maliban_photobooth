@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet --version)",
+      "Bash(dotnet new webapi -n api --no-openapi --framework net9.0 -o \"D:/Dev/ML/maliban_photobooth/api\")",
+      "Bash(dotnet add package Microsoft.Data.SqlClient)",
+      "Bash(dotnet build)"
+    ]
+  }
+}
